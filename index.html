@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulasi Rute Distribusi — BULOG</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<style>
+  :root{
+    --navy-950:#0c1420;
+    --navy-900:#101c2c;
+    --navy-800:#152437;
+    --navy-700:#1c3049;
+    --navy-600:#28415f;
+    --slate-300:#9fb1c4;
+    --slate-100:#e7edf3;
+    --bulog-red:#c23b2f;
+    --bulog-red-dim:#8f2c22;
+    --grain-gold:#d3a237;
+    --waste-amber:#e08f2c;
+    --save-green:#3c9a6e;
+    --line:#243a54;
+    --font-display:'Zilla Slab','Georgia',serif;
+    --font-body:'Inter','Segoe UI',system-ui,sans-serif;
+    --font-mono:'IBM Plex Mono','Consolas',monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--navy-950);color:var(--slate-100);font-family:var(--font-body);}
+  @import url('https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+  .app{display:flex;flex-direction:column;min-height:100vh;}
+
+  header.top{
+    padding:18px 24px;
+    background:linear-gradient(180deg,var(--navy-900),var(--navy-950));
+    border-bottom:2px solid var(--bulog-red-dim);
+    display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  }
+  header.top .brand{display:flex;align-items:baseline;gap:12px;}
+  header.top .brand .mark{
+    font-family:var(--font-mono);font-weight:600;font-size:11px;letter-spacing:.14em;
+    color:var(--grain-gold);border:1px solid var(--grain-gold);padding:3px 8px;border-radius:2px;
+  }
+  header.top h1{font-family:var(--font-display);font-weight:700;font-size:22px;margin:0;color:var(--slate-100);}
+  header.top .sub{font-size:12.5px;color:var(--slate-300);font-family:var(--font-mono);}
+
+  .layout{display:flex;flex:1;min-height:0;}
+  .sidebar{
+    width:340px;flex:0 0 340px;background:var(--navy-900);border-right:1px solid var(--line);
+    padding:18px;overflow-y:auto;max-height:calc(100vh - 68px);
+  }
+  .sidebar h2{
+    font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--grain-gold);margin:22px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px;
+  }
+  .sidebar h2:first-child{margin-top:0;}
+  label{display:block;font-size:12px;color:var(--slate-300);margin:8px 0 3px;}
+  input[type=text],input[type=number]{
+    width:100%;padding:7px 9px;background:var(--navy-800);border:1px solid var(--line);
+    border-radius:4px;color:var(--slate-100);font-family:var(--font-mono);font-size:13px;
+  }
+  input:focus{outline:none;border-color:var(--grain-gold);}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .preset-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+  .chip{
+    font-family:var(--font-mono);font-size:11px;padding:4px 8px;background:var(--navy-800);
+    border:1px solid var(--line);border-radius:20px;color:var(--slate-300);cursor:pointer;
+  }
+  .chip:hover{border-color:var(--grain-gold);color:var(--grain-gold);}
+  button.primary{
+    width:100%;margin-top:10px;padding:10px;background:var(--bulog-red);border:none;border-radius:4px;
+    color:#fff;font-weight:600;font-size:13.5px;cursor:pointer;font-family:var(--font-body);
+    letter-spacing:.02em;
+  }
+  button.primary:hover{background:#d6483a;}
+  button.secondary{
+    width:100%;margin-top:8px;padding:8px;background:transparent;border:1px solid var(--navy-600);
+    border-radius:4px;color:var(--slate-100);font-size:12.5px;cursor:pointer;font-family:var(--font-body);
+  }
+  button.secondary:hover{border-color:var(--grain-gold);color:var(--grain-gold);}
+  button.secondary.active{border-color:var(--save-green);color:var(--save-green);}
+  button.tiny{
+    background:none;border:none;color:var(--bulog-red);cursor:pointer;font-size:15px;line-height:1;padding:2px 6px;
+  }
+
+  .point-item{
+    display:flex;align-items:center;justify-content:space-between;gap:6px;
+    padding:7px 9px;background:var(--navy-800);border:1px solid var(--line);border-radius:4px;margin-bottom:6px;
+  }
+  .point-item .pname{font-size:12.5px;font-weight:600;}
+  .point-item .pcoord{font-family:var(--font-mono);font-size:10.5px;color:var(--slate-300);}
+  .point-num{
+    display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;
+    background:var(--navy-600);font-family:var(--font-mono);font-size:10px;margin-right:6px;flex:0 0 auto;
+  }
+  .hint{font-size:11px;color:var(--slate-300);line-height:1.5;margin-top:4px;}
+
+  main{flex:1;display:flex;flex-direction:column;min-width:0;}
+  #map{flex:0 0 46vh;min-height:340px;width:100%;background:var(--navy-800);}
+  .leaflet-container{background:var(--navy-800);font-family:var(--font-body);}
+
+  .results{padding:20px 24px 40px;overflow-y:auto;}
+  .status{
+    font-family:var(--font-mono);font-size:12.5px;color:var(--slate-300);padding:10px 0;
+  }
+
+  .summary-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:22px;}
+  .card{
+    background:var(--navy-900);border:1px solid var(--line);border-left:3px solid var(--navy-600);
+    border-radius:6px;padding:14px 16px;
+  }
+  .card.warn{border-left-color:var(--waste-amber);}
+  .card.good{border-left-color:var(--save-green);}
+  .card .label{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.08em;color:var(--slate-300);text-transform:uppercase;}
+  .card .value{font-family:var(--font-display);font-size:24px;font-weight:700;margin-top:4px;}
+  .card.warn .value{color:var(--waste-amber);}
+  .card.good .value{color:var(--save-green);}
+  .card .note{font-size:11px;color:var(--slate-300);margin-top:3px;}
+
+  h3.section-title{
+    font-family:var(--font-display);font-size:17px;font-weight:700;margin:26px 0 10px;
+    display:flex;align-items:center;gap:10px;
+  }
+  h3.section-title .eyebrow{
+    font-family:var(--font-mono);font-size:10.5px;color:var(--grain-gold);letter-spacing:.1em;
+    border:1px solid var(--grain-gold);padding:2px 7px;border-radius:2px;
+  }
+  p.desc{font-size:12.5px;color:var(--slate-300);margin:0 0 14px;max-width:640px;line-height:1.6;}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th{
+    text-align:left;font-family:var(--font-mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--slate-300);border-bottom:1px solid var(--line);padding:8px 10px;font-weight:500;
+  }
+  td{padding:9px 10px;border-bottom:1px solid var(--navy-800);vertical-align:top;}
+  tr:hover td{background:var(--navy-900);}
+  .mono{font-family:var(--font-mono);}
+  .tag{
+    display:inline-block;font-family:var(--font-mono);font-size:10px;padding:2px 7px;border-radius:20px;
+    letter-spacing:.03em;
+  }
+  .tag.efficient{background:rgba(60,154,110,.15);color:var(--save-green);border:1px solid rgba(60,154,110,.4);}
+  .tag.waste{background:rgba(224,143,44,.15);color:var(--waste-amber);border:1px solid rgba(224,143,44,.4);}
+
+  .opt-panel{background:var(--navy-900);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-top:8px;}
+  .opt-order{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0;}
+  .opt-node{
+    display:flex;align-items:center;gap:6px;background:var(--navy-800);border:1px solid var(--line);
+    border-radius:20px;padding:5px 12px 5px 6px;font-size:12px;
+  }
+  .opt-node .n{
+    background:var(--save-green);color:#06180f;font-family:var(--font-mono);font-weight:700;font-size:11px;
+    width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  }
+  .opt-arrow{color:var(--slate-300);}
+
+  ::-webkit-scrollbar{width:9px;height:9px;}
+  ::-webkit-scrollbar-track{background:var(--navy-950);}
+  ::-webkit-scrollbar-thumb{background:var(--navy-600);border-radius:6px;}
+
+  .legend{
+    position:absolute;bottom:10px;left:10px;background:rgba(16,28,44,.92);border:1px solid var(--line);
+    border-radius:6px;padding:8px 12px;font-size:11px;font-family:var(--font-mono);z-index:500;line-height:1.9;
+  }
+  .legend .sw{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle;}
+
+  @media(max-width:880px){
+    .layout{flex-direction:column;}
+    .sidebar{width:100%;flex:none;max-height:none;border-right:none;border-bottom:1px solid var(--line);}
+    #map{flex-basis:340px;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">
+      <span class="mark">BULOG · LOGISTIK</span>
+      <h1>Simulasi Rute &amp; Efisiensi Biaya Distribusi</h1>
+    </div>
+    <div class="sub" id="statusline">Peta OpenStreetMap · Routing OSRM · siap dikonfigurasi</div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+
+      <h2>① Gudang BULOG (Asal)</h2>
+      <label>Nama Gudang</label>
+      <input type="text" id="whName" value="Gudang BULOG Kanwil Jawa Tengah">
+      <div class="row2">
+        <div><label>Latitude</label><input type="number" step="0.000001" id="whLat" value="-6.966667"></div>
+        <div><label>Longitude</label><input type="number" step="0.000001" id="whLng" value="110.416664"></div>
+      </div>
+      <div class="preset-btns">
+        <span class="chip" data-lat="-6.966667" data-lng="110.416664" data-name="Gudang BULOG Semarang">Semarang</span>
+        <span class="chip" data-lat="-7.005145" data-lng="110.438125" data-name="Gudang BULOG Kota Salatiga">Salatiga</span>
+        <span class="chip" data-lat="-7.556100" data-lng="110.831810" data-name="Gudang BULOG Surakarta">Surakarta</span>
+      </div>
+
+      <h2>② Tarif &amp; Biaya</h2>
+      <label>Tarif distribusi (Rp / km)</label>
+      <input type="number" id="tarifKm" value="6500" step="100">
+      <label>Biaya tetap per rute (Rp) — bongkar muat, admin</label>
+      <input type="number" id="biayaTetap" value="75000" step="5000">
+      <label>Faktor kelokan jalan (dipakai jika layanan rute jalan tidak terjangkau)</label>
+      <input type="number" id="roadFactor" value="1.3" step="0.05" min="1" max="2.5">
+      <p class="hint">Jarak garis lurus × faktor ini ≈ perkiraan jarak tempuh jalan. 1.3 lazim untuk jalan kabupaten/desa di Jawa.</p>
+
+      <h2>③ Titik Distribusi (Desa/Kelurahan)</h2>
+      <p class="hint">Klik tombol di bawah lalu klik di peta untuk menambah titik, atau isi manual.</p>
+      <button class="secondary" id="btnClickMode">📍 Mode: klik peta untuk tambah titik</button>
+      <div class="row2" style="margin-top:10px;">
+        <input type="text" id="ptName" placeholder="Nama desa/kelurahan">
+        <input type="number" step="0.000001" id="ptLat" placeholder="Lat">
+      </div>
+      <input type="number" step="0.000001" id="ptLng" placeholder="Lng" style="margin-top:8px;">
+      <button class="secondary" id="btnAddPoint">+ Tambah titik manual</button>
+
+      <div id="pointList" style="margin-top:12px;"></div>
+
+      <button class="primary" id="btnAnalyze">Hitung &amp; Analisis Rute →</button>
+      <p class="hint">Perhitungan jarak memakai rute jalan riil (OSRM), bukan garis lurus. Butuh koneksi internet browser.</p>
+
+      <h2>④ Risiko Muatan &amp; Asuransi</h2>
+      <label>Nilai muatan per pengiriman (Rp)</label>
+      <input type="number" id="nilaiMuatan" value="45000000" step="500000">
+      <div class="row2">
+        <div><label>Porsi beras (%)</label><input type="number" id="pctBeras" value="70" min="0" max="100"></div>
+        <div><label>Porsi minyak goreng (%)</label><input type="number" id="pctMinyak" value="30" min="0" max="100"></div>
+      </div>
+      <label>Musim saat pengiriman</label>
+      <select id="musim" style="width:100%;padding:7px 9px;background:var(--navy-800);border:1px solid var(--line);border-radius:4px;color:var(--slate-100);font-family:var(--font-mono);font-size:13px;">
+        <option value="0">Kemarau</option>
+        <option value="35" selected>Peralihan/tidak menentu</option>
+        <option value="70">Musim hujan</option>
+      </select>
+      <label>Tarif premi asuransi kargo dasar (% dari nilai muatan)</label>
+      <input type="number" id="premiRate" value="0.35" step="0.05" min="0">
+      <p class="hint">Premi disesuaikan otomatis dengan tingkat risiko tiap rute (rute berisiko tinggi → premi lebih besar).</p>
+    </aside>
+
+    <main>
+      <div id="map"></div>
+      <div class="results" id="results">
+        <div class="status" id="statusMsg">Tambahkan titik distribusi lalu klik <b>Hitung &amp; Analisis Rute</b> untuk memulai simulasi.</div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+/* ---------- state ---------- */
+let warehouse = { name:'Gudang BULOG Kanwil Jawa Tengah', lat:-6.966667, lng:110.416664 };
+let points = [
+  { id:1, name:'Kel. Bandarharjo (Semarang Utara)', lat:-6.940, lng:110.421 },
+  { id:2, name:'Desa Wonolopo (Mijen)', lat:-7.077, lng:110.353 },
+  { id:3, name:'Kel. Tandang (Tembalang)', lat:-7.049, lng:110.442 },
+];
+let nextId = 4;
+let clickMode = false;
+let routeLayers = [];
+
+/* ---------- map init ---------- */
+const map = L.map('map', { zoomControl:true }).setView([warehouse.lat, warehouse.lng], 11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom:19, attribution:'&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+const whIcon = L.divIcon({ className:'', html:'<div style="background:#c23b2f;border:2px solid #fff;width:16px;height:16px;border-radius:3px;box-shadow:0 0 0 2px #0c1420"></div>', iconSize:[16,16] });
+const ptIcon = (n)=> L.divIcon({ className:'', html:`<div style="background:#28415f;border:2px solid #d3a237;color:#fff;font-family:monospace;font-size:11px;font-weight:700;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;">${n}</div>`, iconSize:[22,22] });
+
+let whMarker = L.marker([warehouse.lat, warehouse.lng], {icon:whIcon, draggable:true}).addTo(map).bindTooltip(warehouse.name, {permanent:false});
+whMarker.on('dragend', e=>{
+  const p = e.target.getLatLng();
+  warehouse.lat = p.lat; warehouse.lng = p.lng;
+  document.getElementById('whLat').value = p.lat.toFixed(6);
+  document.getElementById('whLng').value = p.lng.toFixed(6);
+});
+
+let ptMarkers = [];
+
+function renderMarkers(){
+  ptMarkers.forEach(m=>map.removeLayer(m));
+  ptMarkers = [];
+  points.forEach((p, idx)=>{
+    const m = L.marker([p.lat, p.lng], {icon:ptIcon(idx+1)}).addTo(map).bindTooltip(p.name);
+    ptMarkers.push(m);
+  });
+}
+renderMarkers();
+
+document.getElementById('btnClickMode').addEventListener('click', ()=>{
+  clickMode = !clickMode;
+  const btn = document.getElementById('btnClickMode');
+  btn.classList.toggle('active', clickMode);
+  btn.textContent = clickMode ? '📍 Klik di peta untuk menambah titik…' : '📍 Mode: klik peta untuk tambah titik';
+});
+map.on('click', (e)=>{
+  if(!clickMode) return;
+  const name = prompt('Nama desa/kelurahan untuk titik ini:', 'Desa/Kel. Baru');
+  if(name===null) return;
+  points.push({ id:nextId++, name: name || `Titik ${points.length+1}`, lat:e.latlng.lat, lng:e.latlng.lng });
+  renderMarkers(); renderPointList();
+});
+
+/* ---------- sidebar wiring ---------- */
+document.querySelectorAll('.chip').forEach(chip=>{
+  chip.addEventListener('click', ()=>{
+    warehouse = { name:chip.dataset.name, lat:parseFloat(chip.dataset.lat), lng:parseFloat(chip.dataset.lng) };
+    document.getElementById('whName').value = warehouse.name;
+    document.getElementById('whLat').value = warehouse.lat;
+    document.getElementById('whLng').value = warehouse.lng;
+    whMarker.setLatLng([warehouse.lat, warehouse.lng]).setTooltipContent(warehouse.name);
+    map.setView([warehouse.lat, warehouse.lng], 11);
+  });
+});
+['whName','whLat','whLng'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', ()=>{
+    warehouse.name = document.getElementById('whName').value;
+    warehouse.lat = parseFloat(document.getElementById('whLat').value);
+    warehouse.lng = parseFloat(document.getElementById('whLng').value);
+    whMarker.setLatLng([warehouse.lat, warehouse.lng]).setTooltipContent(warehouse.name);
+  });
+});
+
+document.getElementById('btnAddPoint').addEventListener('click', ()=>{
+  const name = document.getElementById('ptName').value.trim();
+  const lat = parseFloat(document.getElementById('ptLat').value);
+  const lng = parseFloat(document.getElementById('ptLng').value);
+  if(!name || isNaN(lat) || isNaN(lng)){ alert('Isi nama, lat, dan lng dengan benar.'); return; }
+  points.push({ id:nextId++, name, lat, lng });
+  document.getElementById('ptName').value='';
+  document.getElementById('ptLat').value='';
+  document.getElementById('ptLng').value='';
+  renderMarkers(); renderPointList();
+});
+
+function renderPointList(){
+  const box = document.getElementById('pointList');
+  box.innerHTML = '';
+  points.forEach((p, idx)=>{
+    const div = document.createElement('div');
+    div.className = 'point-item';
+    div.innerHTML = `<span class="point-num">${idx+1}</span>
+      <span style="flex:1;">
+        <div class="pname">${p.name}</div>
+        <div class="pcoord">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</div>
+      </span>
+      <button class="tiny" data-id="${p.id}">✕</button>`;
+    div.querySelector('.tiny').addEventListener('click', ()=>{
+      points = points.filter(x=>x.id!==p.id);
+      renderMarkers(); renderPointList();
+    });
+    box.appendChild(div);
+  });
+}
+renderPointList();
+
+/* ---------- OSRM helpers (dengan fallback estimasi jarak) ---------- */
+const OSRM = 'https://router.project-osrm.org';
+let usingFallback = false; // ditandai true jika OSRM gagal diakses & estimasi haversine dipakai
+
+function haversineKm(a, b){
+  const R = 6371;
+  const dLat = (b.lat-a.lat) * Math.PI/180;
+  const dLng = (b.lng-a.lng) * Math.PI/180;
+  const la1 = a.lat * Math.PI/180, la2 = b.lat * Math.PI/180;
+  const h = Math.sin(dLat/2)**2 + Math.cos(la1)*Math.cos(la2)*Math.sin(dLng/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1-h));
+}
+
+async function fetchJsonWithTimeout(url, ms=6000){
+  const controller = new AbortController();
+  const t = setTimeout(()=>controller.abort(), ms);
+  try{
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(t);
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    return await res.json();
+  }catch(err){
+    clearTimeout(t);
+    throw err;
+  }
+}
+
+function getRoadFactor(){
+  return parseFloat(document.getElementById('roadFactor').value) || 1.3;
+}
+
+async function fetchRouteAlternatives(from, to){
+  try{
+    const url = `${OSRM}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?alternatives=true&overview=full&geometries=geojson`;
+    const data = await fetchJsonWithTimeout(url);
+    if(data.code !== 'Ok') throw new Error('OSRM: '+data.code);
+    const routes = data.routes.map(r=>({ distanceKm: r.distance/1000, durationSec: r.duration, geometry: r.geometry }));
+    return { routes, isEstimate:false };
+  }catch(err){
+    usingFallback = true;
+    const factor = getRoadFactor();
+    const base = haversineKm(from, to);
+    const assumedSpeedKmh = 35; // kecepatan rata-rata asumsi jalan kabupaten/desa saat data riil tak tersedia
+    // 3 opsi sintetis: rute "wajar" (dipakai), rute lebih efisien, rute berputar/lebih boros
+    const variants = [1.05, 0.90, 1.28].map(f=>{
+      const d = base*factor*f;
+      return {
+        distanceKm: d,
+        durationSec: null, // tidak diketahui -> risiko kualitas jalan dinilai netral
+        geometry: { type:'LineString', coordinates:[[from.lng,from.lat],[to.lng,to.lat]] }
+      };
+    });
+    return { routes: variants, isEstimate:true };
+  }
+}
+
+async function fetchOrderedRoute(coordsList){
+  try{
+    const coordStr = coordsList.map(c=>`${c.lng},${c.lat}`).join(';');
+    const url = `${OSRM}/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
+    const data = await fetchJsonWithTimeout(url);
+    if(data.code !== 'Ok') throw new Error('OSRM: '+data.code);
+    return { distanceKm: data.routes[0].distance/1000, isEstimate:false };
+  }catch(err){
+    usingFallback = true;
+    const factor = getRoadFactor();
+    let total = 0;
+    for(let i=0;i<coordsList.length-1;i++) total += haversineKm(coordsList[i], coordsList[i+1]);
+    return { distanceKm: total*factor, isEstimate:true };
+  }
+}
+
+async function fetchOptimizedTrip(coordsList){
+  // coordsList[0] = warehouse (fixed as source), rest = destinations to reorder
+  try{
+    const coordStr = coordsList.map(c=>`${c.lng},${c.lat}`).join(';');
+    const url = `${OSRM}/trip/v1/driving/${coordStr}?source=first&roundtrip=false&overview=full&geometries=geojson`;
+    const data = await fetchJsonWithTimeout(url);
+    if(data.code !== 'Ok') throw new Error('OSRM: '+data.code);
+    const order = data.waypoints
+      .map((w,i)=>({ idx:i, wp: w.waypoint_index }))
+      .filter(o=>o.idx!==0)
+      .sort((a,b)=>a.wp-b.wp)
+      .map(o=> coordsList[o.idx]);
+    return { distanceKm: data.trips[0].distance/1000, order, geometry: data.trips[0].geometry, isEstimate:false };
+  }catch(err){
+    usingFallback = true;
+    const factor = getRoadFactor();
+    // heuristik nearest-neighbor sederhana dari gudang
+    const remaining = coordsList.slice(1).map((c,i)=>({...c, origIdx:i+1}));
+    const order = [];
+    let current = coordsList[0];
+    while(remaining.length){
+      let bestI = 0, bestD = Infinity;
+      remaining.forEach((c,i)=>{ const d = haversineKm(current,c); if(d<bestD){bestD=d;bestI=i;} });
+      const next = remaining.splice(bestI,1)[0];
+      order.push(next);
+      current = next;
+    }
+    let total = 0; let prev = coordsList[0];
+    order.forEach(c=>{ total += haversineKm(prev,c); prev = c; });
+    const geomCoords = [coordsList[0], ...order].map(c=>[c.lng,c.lat]);
+    return { distanceKm: total*factor, order, geometry:{type:'LineString', coordinates:geomCoords}, isEstimate:true };
+  }
+}
+
+function rupiah(n){
+  return 'Rp' + Math.round(n).toLocaleString('id-ID');
+}
+function km(n){ return n.toFixed(2)+' km'; }
+function pct(n){ return n.toFixed(2)+'%'; }
+
+/* ---------- model risiko kerusakan muatan & premi asuransi ---------- */
+// Model heuristik berbasis proksi yang tersedia dari data rute (jarak, durasi/kecepatan rata-rata,
+// musim) karena data kondisi jalan riil (berlubang/rusak) tidak tersedia dari API publik gratis.
+// Skor 0-100: makin tinggi = makin berisiko terhadap muatan.
+function computeRouteRisk(route, maxDistanceKm, maxDurationH, seasonScore){
+  const distanceRisk = Math.min(100, (route.distanceKm / (maxDistanceKm||1)) * 100);
+
+  let roadQualityRisk;
+  if(route.durationSec){
+    const avgSpeedKmh = route.distanceKm / (route.durationSec/3600);
+    // asumsi jalan mulus/lancar ~60 km/jam; makin lambat kecepatan rata-rata, makin tinggi indikasi
+    // jalan sempit/rusak/berkelok yang meningkatkan risiko guncangan pada muatan.
+    roadQualityRisk = Math.max(0, Math.min(100, 100 - (avgSpeedKmh/60)*100));
+  } else {
+    roadQualityRisk = 50; // data kecepatan tak tersedia (mode estimasi) -> dinilai netral
+  }
+
+  const durationH = route.durationSec ? route.durationSec/3600 : (route.distanceKm/35);
+  const durationRisk = Math.min(100, (durationH / (maxDurationH||1)) * 100);
+
+  const riskScore = 0.25*distanceRisk + 0.35*roadQualityRisk + 0.15*durationRisk + 0.25*seasonScore;
+
+  return { distanceRisk, roadQualityRisk, durationRisk, seasonRisk:seasonScore, riskScore, avgSpeedKmh: route.durationSec ? route.distanceKm/(route.durationSec/3600) : null };
+}
+
+function riskLevel(score){
+  if(score >= 66) return { label:'Tinggi', className:'waste' };
+  if(score >= 34) return { label:'Sedang', className:'' };
+  return { label:'Rendah', className:'efficient' };
+}
+
+function commodityLoss(risk){
+  // batas kerugian maksimum wajar per komoditas (asumsi industri distribusi bantuan pangan darat)
+  const MAX_LOSS_BERAS = 3.0;   // % — dominan dipengaruhi kelembapan & durasi (jamur/kutu/basi)
+  const MAX_LOSS_MINYAK = 4.0;  // % — dominan dipengaruhi guncangan jalan (kemasan bocor/pecah)
+
+  const lossBerasPct = ((0.30*risk.roadQualityRisk + 0.45*risk.seasonRisk + 0.25*risk.durationRisk)/100) * MAX_LOSS_BERAS;
+  const lossMinyakPct = ((0.60*risk.roadQualityRisk + 0.10*risk.seasonRisk + 0.30*risk.durationRisk)/100) * MAX_LOSS_MINYAK;
+  return { lossBerasPct, lossMinyakPct };
+}
+
+function mitigationAdvice(risk, seasonScore){
+  const tips = [];
+  if(risk.roadQualityRisk >= 55) tips.push('Gunakan alas/bantalan anti-guncangan dan kurangi tumpukan kemasan; pertimbangkan rute alternatif dengan kecepatan rata-rata lebih tinggi.');
+  if(seasonScore >= 35) tips.push('Lapisi muatan beras dengan terpal ganda/plastik anti-air dan prioritaskan keberangkatan pagi hari untuk menghindari hujan.');
+  if(risk.durationRisk >= 55) tips.push('Pertimbangkan keberangkatan lebih awal atau pemecahan pengiriman untuk memperpendek waktu paparan muatan di jalan.');
+  tips.push('Gunakan jerigen/kemasan minyak goreng food-grade bersegel ganda dengan bantalan antar kemasan.');
+  if(tips.length === 0) tips.push('Risiko tergolong rendah; pertahankan SOP penanganan muatan standar.');
+  return tips;
+}
+
+function insurancePremium(risk, nilaiMuatan, premiRatePct){
+  const level = riskLevel(risk.riskScore);
+  const multiplier = level.label === 'Tinggi' ? 1.7 : level.label === 'Sedang' ? 1.3 : 1.0;
+  const premi = nilaiMuatan * (premiRatePct/100) * multiplier;
+  return { premi, multiplier, level };
+}
+
+/* ---------- main analysis ---------- */
+document.getElementById('btnAnalyze').addEventListener('click', runAnalysis);
+
+async function runAnalysis(){
+  if(points.length === 0){ alert('Tambahkan minimal satu titik distribusi terlebih dahulu.'); return; }
+  const tarif = parseFloat(document.getElementById('tarifKm').value) || 0;
+  const biayaTetap = parseFloat(document.getElementById('biayaTetap').value) || 0;
+  const statusMsg = document.getElementById('statusMsg');
+  const statusline = document.getElementById('statusline');
+  const results = document.getElementById('results');
+
+  results.innerHTML = '';
+  statusMsg.textContent = 'Menghitung rute ke setiap titik distribusi via OSRM…';
+  results.appendChild(statusMsg);
+  statusline.textContent = 'Menghitung…';
+
+  // clear old route layers
+  routeLayers.forEach(l=>map.removeLayer(l));
+  routeLayers = [];
+
+  usingFallback = false;
+  try{
+    await performAnalysis(tarif, biayaTetap, statusline);
+  }catch(err){
+    console.error(err);
+    results.innerHTML = `
+      <div class="opt-panel" style="border-left:3px solid var(--bulog-red)">
+        <p class="desc" style="margin:0 0 6px;color:var(--slate-100);">
+          <b style="color:var(--bulog-red)">Analisis gagal diselesaikan.</b> Terjadi kesalahan teknis saat memproses rute/risiko:
+        </p>
+        <p class="mono" style="font-size:12px;color:var(--waste-amber);white-space:pre-wrap;margin:0;">${(err && err.message) || err}</p>
+        <p class="desc" style="margin-top:10px;">Coba klik "Hitung &amp; Analisis Rute" sekali lagi. Jika berulang, kurangi jumlah titik distribusi lalu tambahkan satu per satu untuk mengisolasi titik yang bermasalah.</p>
+      </div>`;
+    statusline.textContent = 'Analisis gagal — lihat pesan error di panel hasil';
+  }
+}
+
+async function performAnalysis(tarif, biayaTetap, statusline){
+  const perPoint = [];
+  let totalWaste = 0, totalCostChosen = 0, totalCostBest = 0;
+
+  for(const p of points){
+    try{
+      const { routes, isEstimate } = await fetchRouteAlternatives(warehouse, p);
+      const withCost = routes.map(r=>({
+        distanceKm: r.distanceKm,
+        durationSec: r.durationSec,
+        cost: r.distanceKm*tarif + biayaTetap,
+        geometry: r.geometry
+      }));
+      const chosen = withCost[0]; // opsi pertama = asumsi rute yang biasa dipakai
+      const best = withCost.reduce((a,b)=> b.cost < a.cost ? b : a, withCost[0]);
+      const waste = chosen.cost - best.cost;
+      totalCostChosen += chosen.cost;
+      totalCostBest += best.cost;
+      totalWaste += Math.max(waste,0);
+
+      // draw default route (dashed slate) and best route (solid green) if different
+      const chosenLine = L.geoJSON(chosen.geometry, {style:{color:'#9fb1c4', weight:3, dashArray:'5,6', opacity:0.8}}).addTo(map);
+      routeLayers.push(chosenLine);
+      if(waste > 1){
+        const bestLine = L.geoJSON(best.geometry, {style:{color:'#3c9a6e', weight:4, opacity:0.9, dashArray: isEstimate?'2,6':null}}).addTo(map);
+        routeLayers.push(bestLine);
+      }
+
+      const bestIdx = withCost.indexOf(best);
+      perPoint.push({ point:p, chosen, best, bestIdx, waste, alternatifCount: withCost.length, allRoutes: withCost, isEstimate });
+    }catch(err){
+      perPoint.push({ point:p, error: err.message });
+    }
+  }
+
+  // multi-stop ordering comparison
+  let multiStop = null;
+  if(points.length >= 2){
+    try{
+      statusline.textContent = 'Menghitung optimasi urutan kunjungan (multi-titik)…';
+      const inputOrderCoords = [warehouse, ...points];
+      const current = await fetchOrderedRoute(inputOrderCoords);
+      const trip = await fetchOptimizedTrip(inputOrderCoords);
+
+      const currentDistKm = current.distanceKm;
+      const currentCost = currentDistKm*tarif + biayaTetap; // satu rute gabungan, satu biaya tetap
+      const optDistKm = trip.distanceKm;
+      const optCost = optDistKm*tarif + biayaTetap;
+
+      multiStop = {
+        currentDistKm, currentCost, optDistKm, optCost,
+        order: trip.order, waste: currentCost-optCost,
+        tripGeometry: trip.geometry,
+        isEstimate: current.isEstimate || trip.isEstimate
+      };
+
+      const optLine = L.geoJSON(multiStop.tripGeometry, {style:{color:'#d3a237', weight:5, opacity:0.85, dashArray: multiStop.isEstimate?'2,6':null}}).addTo(map);
+      routeLayers.push(optLine);
+    }catch(err){
+      multiStop = { error: err.message };
+    }
+  }
+
+  // ---- analisis risiko muatan & premi asuransi (berdasarkan rute yang dipilih/chosen) ----
+  const nilaiMuatan = parseFloat(document.getElementById('nilaiMuatan').value) || 0;
+  const pctBeras = (parseFloat(document.getElementById('pctBeras').value) || 0) / 100;
+  const pctMinyak = (parseFloat(document.getElementById('pctMinyak').value) || 0) / 100;
+  const seasonScore = parseFloat(document.getElementById('musim').value) || 0;
+  const premiRatePct = parseFloat(document.getElementById('premiRate').value) || 0;
+
+  const validPts = perPoint.filter(r=>!r.error);
+  const maxDistanceKm = Math.max(1, ...validPts.map(r=>r.chosen.distanceKm));
+  const maxDurationH = Math.max(1, ...validPts.map(r=> r.chosen.durationSec ? r.chosen.durationSec/3600 : r.chosen.distanceKm/35));
+
+  let totalPremi = 0, totalPotensiKerugian = 0;
+  validPts.forEach(row=>{
+    const risk = computeRouteRisk(row.chosen, maxDistanceKm, maxDurationH, seasonScore);
+    const loss = commodityLoss(risk);
+    const valueBeras = nilaiMuatan * pctBeras;
+    const valueMinyak = nilaiMuatan * pctMinyak;
+    const kerugianBeras = valueBeras * (loss.lossBerasPct/100);
+    const kerugianMinyak = valueMinyak * (loss.lossMinyakPct/100);
+    const potensiKerugian = kerugianBeras + kerugianMinyak;
+    const ins = insurancePremium(risk, nilaiMuatan, premiRatePct);
+    const tips = mitigationAdvice(risk, seasonScore);
+    row.risk = { ...risk, loss, kerugianBeras, kerugianMinyak, potensiKerugian, ...ins, tips };
+    totalPremi += ins.premi;
+    totalPotensiKerugian += potensiKerugian;
+  });
+
+  renderResults(perPoint, multiStop, totalWaste, totalCostChosen, totalCostBest, tarif, biayaTetap, {
+    nilaiMuatan, pctBeras, pctMinyak, seasonScore, premiRatePct, totalPremi, totalPotensiKerugian
+  });
+  statusline.textContent = usingFallback
+    ? `Analisis selesai (estimasi) · ${points.length} titik distribusi`
+    : `Analisis selesai · ${points.length} titik distribusi`;
+}
+
+function renderResults(perPoint, multiStop, totalWaste, totalCostChosen, totalCostBest, tarif, biayaTetap, riskInfo){
+  const results = document.getElementById('results');
+  results.innerHTML = '';
+
+  if(usingFallback){
+    const banner = document.createElement('div');
+    banner.className = 'opt-panel';
+    banner.style.borderLeft = '3px solid var(--waste-amber)';
+    banner.innerHTML = `<p class="desc" style="margin:0;color:var(--slate-100)">
+      <b style="color:var(--waste-amber)">Mode estimasi aktif</b> — layanan routing jalan (OSRM) tidak dapat dijangkau dari lingkungan ini,
+      kemungkinan karena pembatasan jaringan pada sandbox artifact. Jarak dihitung dari garis lurus antar koordinat × faktor kelokan jalan
+      (${getRoadFactor()}×) sebagai perkiraan. Gunakan angka ini sebagai indikasi awal, bukan jarak tempuh presisi — untuk kepastian, verifikasi
+      dengan Google Maps/peta navigasi atau jalankan file ini di luar claude.ai (mis. dibuka langsung di browser lokal) agar OSRM dapat diakses.
+    </p>`;
+    results.appendChild(banner);
+  }
+
+  // summary cards
+  const cards = document.createElement('div');
+  cards.className = 'summary-cards';
+  cards.innerHTML = `
+    <div class="card">
+      <div class="label">Total biaya (rute saat ini)</div>
+      <div class="value mono">${rupiah(totalCostChosen)}</div>
+      <div class="note">${perPoint.length} rute pengiriman</div>
+    </div>
+    <div class="card good">
+      <div class="label">Total biaya (rute paling efisien)</div>
+      <div class="value mono">${rupiah(totalCostBest)}</div>
+      <div class="note">Berdasarkan alternatif rute jalan tercepat/terpendek</div>
+    </div>
+    <div class="card warn">
+      <div class="label">Potensi pemborosan biaya</div>
+      <div class="value mono">${rupiah(totalWaste)}</div>
+      <div class="note">Jika rute non-optimal tetap dipakai</div>
+    </div>
+  `;
+  results.appendChild(cards);
+
+  // legend
+  const legend = document.createElement('div');
+  legend.className = 'legend';
+  legend.style.position = 'static';
+  legend.style.marginBottom = '20px';
+  legend.innerHTML = `
+    <span><span class="sw" style="background:#9fb1c4;border-top:2px dashed #9fb1c4;"></span>Rute default/saat ini</span>&nbsp;&nbsp;
+    <span><span class="sw" style="background:#3c9a6e;"></span>Rute alternatif tercepat/termurah</span>&nbsp;&nbsp;
+    <span><span class="sw" style="background:#d3a237;"></span>Rute gabungan hasil optimasi urutan</span>
+  `;
+  results.appendChild(legend);
+
+  // per point table
+  const h3 = document.createElement('h3');
+  h3.className = 'section-title';
+  h3.innerHTML = `<span class="eyebrow">01</span> Analisis Rute per Titik Distribusi`;
+  results.appendChild(h3);
+  const desc = document.createElement('p');
+  desc.className = 'desc';
+  desc.textContent = `Tarif ${rupiah(tarif)}/km + biaya tetap ${rupiah(biayaTetap)} per pengiriman. Setiap titik dibandingkan dengan seluruh alternatif rute jalan yang tersedia dari OSRM.`;
+  results.appendChild(desc);
+
+  const table = document.createElement('table');
+  table.innerHTML = `
+    <thead><tr>
+      <th>Titik Distribusi</th>
+      <th>Jarak Rute Saat Ini</th>
+      <th>Biaya Rute Saat Ini</th>
+      <th>Rute Terbaik</th>
+      <th>Biaya Terbaik</th>
+      <th>Pemborosan</th>
+      <th>Status</th>
+    </tr></thead>
+    <tbody></tbody>
+  `;
+  const tbody = table.querySelector('tbody');
+  perPoint.forEach(row=>{
+    const tr = document.createElement('tr');
+    if(row.error){
+      tr.innerHTML = `<td>${row.point.name}</td><td colspan="6" style="color:var(--waste-amber)">Gagal memuat rute: ${row.error}</td>`;
+      tbody.appendChild(tr);
+      return;
+    }
+    const efficient = row.waste <= 1;
+    const estBadge = row.isEstimate ? ' <span style="color:var(--waste-amber);font-size:10px;">(estimasi)</span>' : '';
+    tr.innerHTML = `
+      <td>${row.point.name}${estBadge}</td>
+      <td class="mono">${km(row.chosen.distanceKm)}</td>
+      <td class="mono">${rupiah(row.chosen.cost)}</td>
+      <td class="mono">${km(row.best.distanceKm)} ${row.alternatifCount>1?`<span style="color:var(--slate-300)">(${row.alternatifCount} alt.)</span>`:''}</td>
+      <td class="mono">${rupiah(row.best.cost)}</td>
+      <td class="mono">${efficient ? '—' : rupiah(row.waste)}</td>
+      <td>${efficient ? '<span class="tag efficient">Sudah efisien</span>' : '<span class="tag waste">Ganti ke rute terbaik</span>'}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  results.appendChild(table);
+
+  // ---- rincian biaya per alternatif rute, per titik ----
+  const h3d = document.createElement('h3');
+  h3d.className = 'section-title';
+  h3d.innerHTML = `<span class="eyebrow">02</span> Rincian Biaya Setiap Pilihan Rute`;
+  results.appendChild(h3d);
+  const descd = document.createElement('p');
+  descd.className = 'desc';
+  descd.textContent = `Untuk tiap titik distribusi, berikut seluruh opsi rute jalan yang ditemukan OSRM beserta perhitungan biayanya (jarak × tarif + biaya tetap), diurutkan dari yang termurah.`;
+  results.appendChild(descd);
+
+  perPoint.forEach(row=>{
+    if(row.error) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'opt-panel';
+    wrap.style.marginBottom = '14px';
+    const sorted = row.allRoutes.map((r,i)=>({...r, origIdx:i}))
+      .sort((a,b)=>a.cost-b.cost);
+    const rowsHtml = sorted.map((r, rank)=>{
+      const isChosen = r.origIdx === 0;
+      const isBest = rank === 0;
+      let tag = '';
+      if(isBest && isChosen) tag = '<span class="tag efficient">Dipakai &amp; termurah</span>';
+      else if(isBest) tag = '<span class="tag efficient">Rekomendasi</span>';
+      else if(isChosen) tag = '<span class="tag waste">Sedang dipakai</span>';
+      const selisih = r.cost - sorted[0].cost;
+      return `<tr>
+        <td>Opsi ${r.origIdx+1}</td>
+        <td class="mono">${km(r.distanceKm)}</td>
+        <td class="mono">${rupiah(r.cost)}</td>
+        <td class="mono">${selisih>1 ? '+'+rupiah(selisih) : '—'}</td>
+        <td>${tag}</td>
+      </tr>`;
+    }).join('');
+    wrap.innerHTML = `
+      <label style="margin:0 0 8px;font-size:13px;color:var(--slate-100);font-weight:600;">${row.point.name}</label>
+      <table>
+        <thead><tr><th>Rute</th><th>Jarak</th><th>Biaya Distribusi</th><th>Selisih vs Termurah</th><th>Status</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+    results.appendChild(wrap);
+  });
+
+  // ---- rekomendasi analisis naratif ----
+  const h3r = document.createElement('h3');
+  h3r.className = 'section-title';
+  h3r.innerHTML = `<span class="eyebrow">03</span> Rekomendasi Analisis`;
+  results.appendChild(h3r);
+
+  const actionable = perPoint.filter(r=>!r.error && r.waste > 1).sort((a,b)=>b.waste-a.waste);
+  const efficientPts = perPoint.filter(r=>!r.error && r.waste <= 1);
+
+  const recPanel = document.createElement('div');
+  recPanel.className = 'opt-panel';
+
+  if(actionable.length === 0){
+    recPanel.innerHTML = `<p class="desc" style="margin:0;">Seluruh ${perPoint.length} titik distribusi sudah menggunakan rute dengan biaya paling efisien dari yang tersedia. Tidak ada pemborosan biaya rute per titik yang terdeteksi pada tarif ${rupiah(tarif)}/km saat ini.</p>`;
+  } else {
+    const listHtml = actionable.map((r,i)=>{
+      const pctSave = ((r.waste / r.chosen.cost) * 100).toFixed(1);
+      const urgency = pctSave >= 15 ? 'warn' : '';
+      return `<div class="card ${urgency}" style="margin-bottom:8px;">
+        <div class="label">${i+1}. ${r.point.name}</div>
+        <div class="value mono" style="font-size:17px;">Hemat ${rupiah(r.waste)} (${pctSave}%)</div>
+        <div class="note">Ganti dari ${km(r.chosen.distanceKm)} (${rupiah(r.chosen.cost)}) ke rute alternatif ${km(r.best.distanceKm)} (${rupiah(r.best.cost)}) per pengiriman.</div>
+      </div>`;
+    }).join('');
+    recPanel.innerHTML = `
+      <p class="desc" style="margin:0 0 12px;">
+        Dari ${perPoint.length} titik distribusi, <b style="color:var(--slate-100)">${actionable.length} rute</b> masih memakai jalur yang lebih mahal dari alternatif yang tersedia,
+        sementara ${efficientPts.length} titik lainnya sudah efisien. Total potensi penghematan bila seluruh rute non-optimal dialihkan ke rute termurah:
+        <b class="mono" style="color:var(--save-green)">${rupiah(totalWaste)}</b> per siklus pengiriman.
+      </p>
+      ${listHtml}
+      ${multiStop && !multiStop.error && multiStop.waste > 1 ? `<p class="desc" style="margin-top:12px;">Selain itu, jika pengiriman ke seluruh titik digabung dalam satu perjalanan armada dengan urutan kunjungan yang dioptimalkan (lihat bagian 06), potensi tambahan penghematan sebesar <b class="mono" style="color:var(--grain-gold)">${rupiah(multiStop.waste)}</b> per siklus.</p>` : ''}
+    `;
+  }
+  results.appendChild(recPanel);
+
+  // ---- 04: analisis risiko kerusakan muatan per rute ----
+  const h3risk = document.createElement('h3');
+  h3risk.className = 'section-title';
+  h3risk.innerHTML = `<span class="eyebrow">04</span> Analisis Risiko Kerusakan Muatan (Beras &amp; Minyak Goreng)`;
+  results.appendChild(h3risk);
+  const descRisk = document.createElement('p');
+  descRisk.className = 'desc';
+  descRisk.textContent = `Skor risiko dihitung dari kombinasi jarak tempuh, kecepatan rata-rata rute (proksi kualitas jalan — makin lambat, makin diindikasikan jalan sempit/rusak/berkelok), durasi paparan muatan di jalan, dan musim pengiriman (${riskInfo.seasonScore>=70?'musim hujan':riskInfo.seasonScore>=35?'peralihan':'kemarau'}). Nilai muatan per pengiriman diasumsikan ${rupiah(riskInfo.nilaiMuatan)} (${Math.round(riskInfo.pctBeras*100)}% beras, ${Math.round(riskInfo.pctMinyak*100)}% minyak goreng). Model ini bersifat estimasi indikatif karena data kondisi jalan riil tidak tersedia dari API rute publik.`;
+  results.appendChild(descRisk);
+
+  const riskCards = document.createElement('div');
+  riskCards.className = 'summary-cards';
+  riskCards.innerHTML = `
+    <div class="card warn">
+      <div class="label">Total potensi kerugian muatan</div>
+      <div class="value mono">${rupiah(riskInfo.totalPotensiKerugian)}</div>
+      <div class="note">Estimasi kerusakan/kehilangan seluruh rute per siklus pengiriman</div>
+    </div>
+    <div class="card">
+      <div class="label">Total premi asuransi disarankan</div>
+      <div class="value mono">${rupiah(riskInfo.totalPremi)}</div>
+      <div class="note">Dihitung dari tarif dasar ${riskInfo.premiRatePct}% × pengali risiko tiap rute</div>
+    </div>
+  `;
+  results.appendChild(riskCards);
+
+  const riskTable = document.createElement('table');
+  riskTable.innerHTML = `
+    <thead><tr>
+      <th>Titik Distribusi</th>
+      <th>Skor Risiko</th>
+      <th>Level</th>
+      <th>Est. Susut Beras</th>
+      <th>Est. Susut Minyak</th>
+      <th>Potensi Kerugian</th>
+      <th>Premi Asuransi</th>
+    </tr></thead>
+    <tbody></tbody>
+  `;
+  const riskTbody = riskTable.querySelector('tbody');
+  perPoint.forEach(row=>{
+    if(row.error || !row.risk) return;
+    const r = row.risk;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${row.point.name}</td>
+      <td class="mono">${r.riskScore.toFixed(0)}/100</td>
+      <td><span class="tag ${r.level.className}">${r.level.label}</span></td>
+      <td class="mono">${pct(r.loss.lossBerasPct)} · ${rupiah(r.kerugianBeras)}</td>
+      <td class="mono">${pct(r.loss.lossMinyakPct)} · ${rupiah(r.kerugianMinyak)}</td>
+      <td class="mono">${rupiah(r.potensiKerugian)}</td>
+      <td class="mono">${rupiah(r.premi)} <span style="color:var(--slate-300)">(${r.multiplier}×)</span></td>
+    `;
+    riskTbody.appendChild(tr);
+  });
+  results.appendChild(riskTable);
+
+  // ---- 05: rekomendasi mitigasi risiko naratif ----
+  const h3mit = document.createElement('h3');
+  h3mit.className = 'section-title';
+  h3mit.innerHTML = `<span class="eyebrow">05</span> Rekomendasi Mitigasi Risiko per Rute`;
+  results.appendChild(h3mit);
+
+  const riskyRoutes = perPoint.filter(r=>!r.error && r.risk && r.risk.level.label !== 'Rendah')
+    .sort((a,b)=>b.risk.riskScore - a.risk.riskScore);
+
+  const mitPanel = document.createElement('div');
+  mitPanel.className = 'opt-panel';
+  if(riskyRoutes.length === 0){
+    mitPanel.innerHTML = `<p class="desc" style="margin:0;">Seluruh rute berada pada level risiko rendah untuk kondisi saat ini. Pertahankan SOP penanganan muatan standar dan pemantauan berkala.</p>`;
+  } else {
+    const items = riskyRoutes.map(r=>{
+      const tipsHtml = r.risk.tips.map(t=>`<li style="margin-bottom:3px;">${t}</li>`).join('');
+      return `<div class="card ${r.risk.level.className==='waste'?'warn':''}" style="margin-bottom:8px;">
+        <div class="label">${r.point.name} — Risiko ${r.risk.level.label} (${r.risk.riskScore.toFixed(0)}/100)</div>
+        <ul style="margin:8px 0 0 18px;padding:0;font-size:12.5px;color:var(--slate-100);line-height:1.5;">${tipsHtml}</ul>
+      </div>`;
+    }).join('');
+    mitPanel.innerHTML = `
+      <p class="desc" style="margin:0 0 12px;">
+        <b style="color:var(--slate-100)">${riskyRoutes.length} rute</b> berada pada level risiko sedang–tinggi terhadap kerusakan muatan.
+        Estimasi total kerugian jika risiko terealisasi: <b class="mono" style="color:var(--waste-amber)">${rupiah(riskInfo.totalPotensiKerugian)}</b>,
+        dengan total premi asuransi yang disarankan untuk diklaim/dianggarkan BULOG sebesar <b class="mono" style="color:var(--grain-gold)">${rupiah(riskInfo.totalPremi)}</b> per siklus pengiriman.
+      </p>
+      ${items}
+    `;
+  }
+  results.appendChild(mitPanel);
+
+  // multi-stop section
+  if(multiStop){
+    const h3b = document.createElement('h3');
+    h3b.className = 'section-title';
+    h3b.innerHTML = `<span class="eyebrow">06</span> Optimasi Urutan Kunjungan (Satu Truk, Banyak Titik)`;
+    results.appendChild(h3b);
+
+
+    if(multiStop.error){
+      const p = document.createElement('p');
+      p.className = 'desc';
+      p.style.color = 'var(--waste-amber)';
+      p.textContent = 'Gagal menghitung optimasi urutan: ' + multiStop.error;
+      results.appendChild(p);
+    } else {
+      const p = document.createElement('p');
+      p.className = 'desc';
+      p.textContent = `Jika satu armada mengunjungi seluruh ${points.length} titik dalam satu perjalanan, urutan kunjungan mempengaruhi total jarak tempuh. Dibandingkan urutan input saat ini, urutan hasil optimasi (algoritma OSRM Trip) dapat menghemat jarak dan biaya berikut:`;
+      results.appendChild(p);
+
+      const panel = document.createElement('div');
+      panel.className = 'opt-panel';
+
+      const orderHtml = [warehouse, ...multiStop.order].map((p,i)=>{
+        const label = i===0 ? `🏢 ${p.name}` : p.name;
+        return `<div class="opt-node"><span class="n">${i===0?'A':i}</span>${label}</div>`;
+      }).join('<span class="opt-arrow">→</span>');
+
+      panel.innerHTML = `
+        <div class="summary-cards" style="margin-bottom:6px;">
+          <div class="card">
+            <div class="label">Urutan input (saat ini)</div>
+            <div class="value mono">${km(multiStop.currentDistKm)}</div>
+            <div class="note">${rupiah(multiStop.currentCost)}</div>
+          </div>
+          <div class="card good">
+            <div class="label">Urutan hasil optimasi</div>
+            <div class="value mono">${km(multiStop.optDistKm)}</div>
+            <div class="note">${rupiah(multiStop.optCost)}</div>
+          </div>
+          <div class="card ${multiStop.waste>1?'warn':''}">
+            <div class="label">Penghematan jika beralih</div>
+            <div class="value mono">${multiStop.waste>1?rupiah(multiStop.waste):'Sudah optimal'}</div>
+            <div class="note">${multiStop.waste>1?'per siklus pengiriman gabungan':''}</div>
+          </div>
+        </div>
+        <label style="margin-top:14px;">Urutan kunjungan yang direkomendasikan</label>
+        <div class="opt-order">${orderHtml}</div>
+      `;
+      results.appendChild(panel);
+    }
+  }
+}
+</script>
+</body>
+</html>
